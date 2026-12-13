@@ -12,7 +12,7 @@ source "$SCRIPT_DIR/lib/remote.sh"
 source "$SCRIPT_DIR/lib/deploy.sh"
 source "$SCRIPT_DIR/lib/manage.sh"
 source "$SCRIPT_DIR/lib/db.sh"
-
+source "$SCRIPT_DIR/lib/edit.sh"
 usage() {
   cat <<'EOF'
 morowctl — управление morowApps
@@ -42,6 +42,7 @@ morowctl — управление morowApps
   app-del SLUG                          Удалить приложение
   app-owner SLUG EMAIL                  Перепривязать владельца
   seed                                  Наполнить каталог демо-приложениями
+  edit SLUG | --user                    Редактор файлов (neovim, VSCode-бинды)
 
 БАЗА / ЛИМИТЫ
   db                                    Открыть SQLite на сервере
@@ -77,6 +78,7 @@ main() {
     app-del)      cmd_app_del "$@" ;;
     app-owner)    cmd_app_owner "$@" ;;
     seed)         cmd_seed "$@" ;;
+    edit)         cmd_edit "$@" ;;
     db)           cmd_db "$@" ;;
     limits)       cmd_limits "$@" ;;
     set-limit)    cmd_set_limit "$@" ;;
