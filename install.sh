@@ -47,16 +47,19 @@ mkdir -p "$PREFIX"
 cp -r "$SRC/." "$PREFIX/"
 chmod +x "$PREFIX/morowctl"
 
-# 3. Симлинк в PATH.
-LINK="$DEST/$BIN"
-if [ -w "$DEST" ] 2>/dev/null; then
-  ln -sf "$PREFIX/morowctl" "$LINK"
-else
-  mkdir -p "$HOME/.local/bin"
-  LINK="$HOME/.local/bin/$BIN"
-  ln -sf "$PREFIX/morowctl" "$LINK"
-  echo "  $HOME/.local/bin не в PATH? Добавь: export PATH=\"\$HOME/.local/bin:\$PATH\""
+# 3. Обёртка в PATH (не симлинк: morowctl находит lib/ рядом с собой).
+DEST="${MOROW_BIN_DIR:-/usr/local/bin}"
+if [ ! -w "$DEST" ] 2>/dev/null; then
+  DEST="$HOME/.local/bin"
+  mkdir -p "$DEST"
+  echo "  Добавь в PATH: export PATH=\"\$HOME/.local/bin:\$PATH\""
 fi
+cat > "$DEST/$BIN" <<EOF
+#!/bin/sh
+exec "$PREFIX/morowctl" "\$@"
+EOF
+chmod +x "$DEST/$BIN"
+LINK="$DEST/$BIN"
 
 echo "✓ Установлено: $LINK"
 echo "  Настройка: создай ~/.morowctl.env с MOROW_HOST и MOROW_PASS"
