@@ -19,9 +19,21 @@ cmd_deploy() {
   remote_check || exit 1
 
   if [ "$do_backend" -eq 1 ]; then
-    info "Сборка backend (release)..."
-    ( cd "$LOCAL_BACKEND" && source "$HOME/.cargo/env" 2>/dev/null; cargo build --release 2>&1 | tail -1 )
-    [ -f "$LOCAL_BACKEND/target/release/morowapps" ] || { err "сборка backend не удалась"; exit 1; }
+    # Сервер — x86_64. Если локальная машина другой архитектуры (aarch64),
+    # собираем кросс-компиляцией в x86_64-unknown-linux-gnu.
+    local host_arch target_dir target_flag
+    host_arch="$(uname -m)"
+    if [ "$host_arch" = "x86_64" ]; then
+      target_flag=""
+      target_dir="$LOCAL_BACKEND/target/release"
+    else
+      target_flag="--target x86_64-unknown-linux-gnu"
+      target_dir="$LOCAL_BACKEND/target/x86_64-unknown-linux-gnu/release"
+    fi
+    info "Сборка backend (release, $host_arch → x86_64)..."
+    ( cd "$LOCAL_BACKEND" && source "$HOME/.cargo/env" 2>/dev/null; cargo build --release $target_flag 2>&1 | tail -1 )
+    [ -f "$target_dir/morowapps" ] || { err "сборка backend не удалась"; exit 1; }
+    LOCAL_BACKEND_BIN="$target_dir/morowapps"
     ok "backend собран"
   fi
 
@@ -56,7 +68,7 @@ cmd_deploy() {
 
   # Копировать артефакты в релиз.
   if [ "$do_backend" -eq 1 ]; then
-    morow_scp "$LOCAL_BACKEND/target/release/morowapps" "$MOROW_USER@$MOROW_HOST:$RELEASES_DIR/$ts/morowapps" 2>&1 | tail -1
+    morow_scp "$LOCAL_BACKEND_BIN" "$MOROW_USER@$MOROW_HOST:$RELEASES_DIR/$ts/morowapps" 2>&1 | tail -1
   fi
   if [ "$do_web" -eq 1 ]; then
     # Безопасно: снимаем симлинк (если есть) и удаляем только реальный путь.
