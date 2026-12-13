@@ -59,33 +59,61 @@ cmd_deploy() {
     morow_scp "$LOCAL_BACKEND/target/release/morowapps" "$MOROW_USER@$MOROW_HOST:$RELEASES_DIR/$ts/morowapps" 2>&1 | tail -1
   fi
   if [ "$do_web" -eq 1 ]; then
-    morow_ssh "rm -rf $RELEASES_DIR/$ts/web"
+    # Безопасно: снимаем симлинк (если есть) и удаляем только реальный путь.
+    morow_ssh "p='$RELEASES_DIR/$ts/web'; [ -L \"\$p\" ] && rm -f \"\$p\"; [ -d \"\$p\" ] && rm -rf \"\$p\"; true"
     morow_scp -r "$LOCAL_WEB/dist" "$MOROW_USER@$MOROW_HOST:$RELEASES_DIR/$ts/web" 2>&1 | tail -1
   fi
   if [ "$do_docs" -eq 1 ]; then
-    morow_ssh "rm -rf $RELEASES_DIR/$ts/docs-dist"
+    morow_ssh "p='$RELEASES_DIR/$ts/docs-dist'; [ -L \"\$p\" ] && rm -f \"\$p\"; [ -d \"\$p\" ] && rm -rf \"\$p\"; true"
     morow_scp -r "$LOCAL_DOCS_DIST" "$MOROW_USER@$MOROW_HOST:$RELEASES_DIR/$ts/docs-dist" 2>&1 | tail -1
   fi
 
-  # Активировать релиз (симлинк current).
-  info "Активирую релиз..."
+  # Активировать релиз (атомарное переключение симлинка current).
+  info "Активирую релиз (атомарно)..."
   morow_ssh "
     set -e
-    chmod +x $RELEASES_DIR/$ts/morowapps 2>/dev/null || true
-    # Текущие артефакты, которых нет в этом релизе, переносим из предыдущего.
-    if [ -L $REMOTE_APP_DIR/current ]; then
-      prev=\$(readlink -f $REMOTE_APP_DIR/current)
+    RELEASES_DIR='$RELEASES_DIR'
+    BASE='$REMOTE_APP_DIR'
+    TS='$ts'
+
+    # --- 1. Заполнить недостающие артефакты из предыдущего релиза ---
+    # (копируем РЕАЛЬНЫЕ файлы, а не симлинки — релиз должен быть
+    #  самодостаточным, иначе повторный деплой ломает вложенные ссылки)
+    if [ -L \$BASE/current ]; then
+      prev=\$(readlink -f \$BASE/current)
       for item in morowapps web docs-dist; do
-        if [ ! -e $RELEASES_DIR/$ts/\$item ] && [ -e \$prev/\$item ]; then
-          ln -s \$prev/\$item $RELEASES_DIR/$ts/\$item
+        if [ ! -e \$RELEASES_DIR/\$TS/\$item ] && [ -e \$prev/\$item ]; then
+          cp -a --dereference \$prev/\$item \$RELEASES_DIR/\$TS/\$item
         fi
       done
     fi
-    ln -sfn $RELEASES_DIR/$ts $REMOTE_APP_DIR/current
-    # Обновить рабочие пути.
-    ln -sfn $REMOTE_APP_DIR/current/morowapps $REMOTE_APP_DIR/morowapps
-    ln -sfn $REMOTE_APP_DIR/current/web $REMOTE_APP_DIR/web
-    ln -sfn $REMOTE_APP_DIR/current/docs-dist $REMOTE_APP_DIR/docs-dist
+
+    # --- 2. Материализовать артефакты, если это симлинки ---
+    for item in morowapps web docs-dist; do
+      p=\$RELEASES_DIR/\$TS/\$item
+      if [ -L \$p ]; then
+        real=\$(readlink -f \$p)
+        if [ -e \$real ]; then
+          rm -f \$p
+          cp -a --dereference \$real \$p
+        else
+          rm -f \$p
+        fi
+      fi
+    done
+
+    chmod +x \$RELEASES_DIR/\$TS/morowapps 2>/dev/null || true
+
+    # --- 3. Атомарно переключить current ---
+    # ln -sfn во временный путь + mv -T = атомарная замена симлинка.
+    ln -sfn \$RELEASES_DIR/\$TS \$BASE/.current.tmp
+    mv -T \$BASE/.current.tmp \$BASE/current
+
+    # --- 4. Пересоздать рабочие симлинки (с -n, не заходя внутрь) ---
+    ln -sfn \$BASE/current/morowapps  \$BASE/morowapps
+    ln -sfn \$BASE/current/web        \$BASE/web
+    ln -sfn \$BASE/current/docs-dist  \$BASE/docs-dist
+
     systemctl restart $REMOTE_SERVICE
     sleep 3
   "
@@ -111,7 +139,9 @@ cmd_rollback() {
 
   morow_ssh "
     set -e
-    cd $RELEASES_DIR
+    RELEASES_DIR='$RELEASES_DIR'
+    BASE='$REMOTE_APP_DIR'
+    cd \$RELEASES_DIR
     # Список релизов по убыванию даты.
     mapfile -t rels < <(ls -1d */ 2>/dev/null | sed 's#/##' | sort -r)
     if [ \${#rels[@]} -lt 2 ]; then
@@ -120,10 +150,20 @@ cmd_rollback() {
     fi
     target=\${rels[$n]}
     echo \"target=\$target\"
-    ln -sfn $RELEASES_DIR/\$target $REMOTE_APP_DIR/current
-    ln -sfn $REMOTE_APP_DIR/current/morowapps $REMOTE_APP_DIR/morowapps
-    ln -sfn $REMOTE_APP_DIR/current/web $REMOTE_APP_DIR/web
-    ln -sfn $REMOTE_APP_DIR/current/docs-dist $REMOTE_APP_DIR/docs-dist
+    # Материализовать артефакты целевого релиза (если симлинки).
+    for item in morowapps web docs-dist; do
+      p=\$RELEASES_DIR/\$target/\$item
+      if [ -L \$p ]; then
+        real=\$(readlink -f \$p)
+        if [ -e \$real ]; then rm -f \$p; cp -a --dereference \$real \$p; else rm -f \$p; fi
+      fi
+    done
+    # Атомарное переключение current.
+    ln -sfn \$RELEASES_DIR/\$target \$BASE/.current.tmp
+    mv -T \$BASE/.current.tmp \$BASE/current
+    ln -sfn \$BASE/current/morowapps  \$BASE/morowapps
+    ln -sfn \$BASE/current/web        \$BASE/web
+    ln -sfn \$BASE/current/docs-dist  \$BASE/docs-dist
     systemctl restart $REMOTE_SERVICE
     sleep 3
   " | tee /tmp/morow-rollback.out
