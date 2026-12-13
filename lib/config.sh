@@ -2,6 +2,9 @@
 # Конфигурация подключения и путей.
 # Секреты НЕ хранятся здесь — задаются через переменные окружения.
 
+# Загрузить локальный env-файл, если есть (не коммитится).
+[ -f "$HOME/.morowctl.env" ] && source "$HOME/.morowctl.env"
+
 # Сервер (настрой под себя)
 export MOROW_HOST="${MOROW_HOST:-}"
 export MOROW_USER="${MOROW_USER:-root}"
@@ -22,13 +25,13 @@ export LOCAL_WEB="$LOCAL_ROOT/web"
 export LOCAL_DOCS_DIST="$LOCAL_ROOT/docs-dist"
 export LOCAL_DOCS_SRC="${LOCAL_DOCS_SRC:-$HOME/morowapps-docs}"
 
-# Загрузить локальный env-файл, если есть (не коммитится).
-[ -f "$HOME/.morowctl.env" ] && source "$HOME/.morowctl.env"
-
 if [ -z "$MOROW_HOST" ] || [ -z "$MOROW_PASS" ]; then
   echo "Ошибка: задай MOROW_HOST и MOROW_PASS (через env или ~/.morowctl.env)" >&2
   exit 1
 fi
+
+# sshpass -e читает пароль из переменной SSHPASS.
+export SSHPASS="$MOROW_PASS"
 
 # SSH-обёртка
 morow_ssh() {
