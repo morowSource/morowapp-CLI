@@ -43,6 +43,17 @@ cmd_deploy() {
   info "Создаю релиз $ts на сервере..."
   morow_ssh "mkdir -p $RELEASES_DIR/$ts"
 
+  # Всегда включаем бинарник: если не собирали — берём из текущего релиза.
+  if [ "$do_backend" -eq 0 ]; then
+    info "Бинарник не собирался — беру из текущего релиза"
+    morow_ssh "
+      if [ -e $REMOTE_APP_DIR/current/morowapps ]; then
+        cp -f $REMOTE_APP_DIR/current/morowapps $RELEASES_DIR/$ts/morowapps
+        chmod +x $RELEASES_DIR/$ts/morowapps
+      fi
+    "
+  fi
+
   # Копировать артефакты в релиз.
   if [ "$do_backend" -eq 1 ]; then
     morow_scp "$LOCAL_BACKEND/target/release/morowapps" "$MOROW_USER@$MOROW_HOST:$RELEASES_DIR/$ts/morowapps" 2>&1 | tail -1
