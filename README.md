@@ -2,12 +2,20 @@
 
 CLI для управления платформой **morowApps** на сервере.
 
-## Установка
+## Установка одной командой
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/morowSource/morowapp-CLI/main/install.sh | sh
+```
+
+Устанавливает `morowctl` в `/opt/morowctl` (или `~/.morowctl`) и кладёт симлинк в PATH.
+
+### Вручную
 
 ```bash
 git clone https://github.com/morowSource/morowapp-CLI.git
 cd morowapp-CLI
-chmod +x morowctl
+sh install.sh
 ```
 
 ## Настройка
@@ -45,6 +53,7 @@ morowctl help
 
 ПРИЛОЖЕНИЯ
   apps / app-del / app-owner / seed
+  edit SLUG | --user                    Редактор файлов (neovim, VSCode-бинды)
 
 БАЗА
   db / limits / pull-db
@@ -59,6 +68,14 @@ morowctl rollback 1
 morowctl users
 morowctl user-add dev@example.com developer
 morowctl logs -f
+```
+
+## Вайбкодинг
+
+Гайд для ИИ-агентов (описание сервиса, публикация, CLI):
+
+```bash
+curl -s https://apps.morow.lol/vibecode.md
 ```
 
 ## Лицензия
