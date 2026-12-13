@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# morowctl — управление платформой morowApps на проде.
+#
+# Использование: morowctl <команда> [аргументы]
+# Запусти `morowctl help` для списка команд.
+
+set -uo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib/config.sh"
+source "$SCRIPT_DIR/lib/remote.sh"
+source "$SCRIPT_DIR/lib/deploy.sh"
+source "$SCRIPT_DIR/lib/manage.sh"
+source "$SCRIPT_DIR/lib/db.sh"
+
+usage() {
+  cat <<'EOF'
+morowctl — управление morowApps
+
+ДЕПЛОЙ
+  deploy [--web] [--docs] [--backend]   Собрать и задеплоить (по умолчанию всё)
+  rollback [N]                          Откатить на N релизов назад (по умолчанию 1)
+  releases                              Список релизов
+  status                                Статус сервиса и здоровье
+
+УПРАВЛЕНИЕ
+  restart                               Перезапустить сервис
+  logs [-f] [N]                         Логи сервиса (journalctl)
+  env                                   Показать конфиг (без секретов)
+  set-env KEY=VALUE                     Изменить переменную окружения
+
+ПОЛЬЗОВАТЕЛИ
+  users                                 Список пользователей
+  user-add EMAIL [role]                 Создать пользователя (role: user|developer|admin)
+  user-verify EMAIL                     Пометить email подтверждённым
+  user-role EMAIL ROLE                  Сменить роль
+  user-del EMAIL                        Удалить пользователя (каскадно)
+  user-pass EMAIL PASSWORD              Сменить пароль
+
+ПРИЛОЖЕНИЯ
+  apps                                  Список приложений
+  app-del SLUG                          Удалить приложение
+  app-owner SLUG EMAIL                  Перепривязать владельца
+  seed                                  Наполнить каталог демо-приложениями
+
+БАЗА / ЛИМИТЫ
+  db                                    Открыть SQLite на сервере
+  limits                                Показать лимиты тарифов
+  set-limit PLAN KEY VALUE              Изменить лимит (free|go|plus|max)
+
+ПРОЧЕЕ
+  ssh [команда]                         Выполнить команду на сервере
+  pull-db [файл]                        Скачать БД локально
+  help                                  Эта справка
+EOF
+}
+
+main() {
+  local cmd="${1:-help}"
+  shift || true
+  case "$cmd" in
+    deploy)       cmd_deploy "$@" ;;
+    rollback)     cmd_rollback "$@" ;;
+    releases)     cmd_releases "$@" ;;
+    status)       cmd_status "$@" ;;
+    restart)      cmd_restart "$@" ;;
+    logs)         cmd_logs "$@" ;;
+    env)          cmd_env "$@" ;;
+    set-env)      cmd_set_env "$@" ;;
+    users)        cmd_users "$@" ;;
+    user-add)     cmd_user_add "$@" ;;
+    user-verify)  cmd_user_verify "$@" ;;
+    user-role)    cmd_user_role "$@" ;;
+    user-del)     cmd_user_del "$@" ;;
+    user-pass)    cmd_user_pass "$@" ;;
+    apps)         cmd_apps "$@" ;;
+    app-del)      cmd_app_del "$@" ;;
+    app-owner)    cmd_app_owner "$@" ;;
+    seed)         cmd_seed "$@" ;;
+    db)           cmd_db "$@" ;;
+    limits)       cmd_limits "$@" ;;
+    set-limit)    cmd_set_limit "$@" ;;
+    ssh)          cmd_ssh "$@" ;;
+    pull-db)      cmd_pull_db "$@" ;;
+    help|-h|--help) usage ;;
+    *) echo "Неизвестная команда: $cmd"; echo; usage; exit 1 ;;
+  esac
+}
+
+main "$@"
